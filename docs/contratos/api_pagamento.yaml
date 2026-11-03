@@ -1,0 +1,30 @@
+openapi: 3.0.0
+info:
+  title: API de Pagamentos Sandbox
+  version: 1.0.0
+  description: API simulada para validação de contratos e regras de transferência.
+paths:
+  /transferencias:
+    post:
+      summary: Cria uma nova transferência Pix
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                valor:
+                  type: number
+                  example: 150.00
+                tipo_chave_destino:
+                  type: string
+                  example: "CPF"
+                chave_destino:
+                  type: string
+                  example: "12345678900"
+      responses:
+        '201':
+          description: Transferência criada com sucesso.
+        '422':
+          description: Erro de validação de regra de negócio (ex. Limite noturno excedido).
