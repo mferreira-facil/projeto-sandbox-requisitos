@@ -1,8 +1,13 @@
 openapi: 3.0.0
 info:
   title: API de Pagamentos Sandbox
-  version: 1.0.0
-  description: API simulada para validação de contratos e regras de transferência.
+  version: 1.1.0
+  description: API simulada para validação de contratos, transferências e agendamento de Pix.
+
+servers:
+  - url: https://api.sandbox.pagamentos.com.br
+    description: Ambiente de Sandbox
+
 paths:
   /transferencias:
     post:
@@ -13,12 +18,22 @@ paths:
           application/json:
             schema:
               type: object
+              required:
+                - valor
+                - tipo_chave_destino
+                - chave_destino
               properties:
                 valor:
                   type: number
                   example: 150.00
                 tipo_chave_destino:
                   type: string
+                  enum:
+                    - CPF
+                    - CNPJ
+                    - EMAIL
+                    - TELEFONE
+                    - ALEATORIA
                   example: "CPF"
                 chave_destino:
                   type: string
@@ -28,3 +43,138 @@ paths:
           description: Transferência criada com sucesso.
         '422':
           description: Erro de validação de regra de negócio (ex. Limite noturno excedido).
+
+  /v1/pix/agendamentos:
+    post:
+      summary: Agenda uma transferência Pix
+      description: >
+        Cria um agendamento de transferência Pix para uma data futura.
+        Justificativa do Status 201: O recurso de agendamento é efetivamente criado e persistido no servidor.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Chave única (UUID) para garantir idempotência e evitar agendamentos duplicados.
+          schema:
+            type: string
+            format: uuid
+            example: "550e8400-e29b-41d4-a716-446655440000"
+        - name: simular
+          in: query
+          required: false
+          description: Se verdadeiro, valida o agendamento sem efetivar a gravação.
+          schema:
+            type: boolean
+            default: false
+            example: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgendamentoPixRequest'
+            example:
+              valor: 250.00
+              tipo_chave_destino: "EMAIL"
+              chave_destino: "cliente@exemplo.com"
+              data_agendamento: "2026-12-25"
+              descricao: "Pagamento de serviço"
+      responses:
+        '201':
+          description: Agendamento criado com sucesso (recurso persistido no servidor).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgendamentoPixResponse'
+              example:
+                id_agendamento: "ag_987654321"
+                status: "AGENDADO"
+                valor: 250.00
+                data_agendamento: "2026-12-25"
+                criado_em: "2026-12-18T15:30:00Z"
+        '400':
+          description: Erro estrutural ou de sintaxe na requisição (Bad Request).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+              example:
+                codigo: "ERR_BAD_REQUEST"
+                mensagem: "O campo obrigatório 'valor' não foi informado ou possui tipo inválido."
+        '422':
+          description: Violação de regra de negócio (Unprocessable Entity).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+              example:
+                codigo: "ERR_DATA_INVALIDA"
+                mensagem: "A data de agendamento deve ser posterior à data atual."
+
+components:
+  schemas:
+    AgendamentoPixRequest:
+      type: object
+      required:
+        - valor
+        - tipo_chave_destino
+        - chave_destino
+        - data_agendamento
+      properties:
+        valor:
+          type: number
+          format: double
+          minimum: 0.01
+        tipo_chave_destino:
+          type: string
+          enum:
+            - CPF
+            - CNPJ
+            - EMAIL
+            - TELEFONE
+            - ALEATORIA
+        chave_destino:
+          type: string
+        data_agendamento:
+          type: string
+          format: date
+        descricao:
+          type: string
+          maxLength: 140
+
+    AgendamentoPixResponse:
+      type: object
+      required:
+        - id_agendamento
+        - status
+        - valor
+        - data_agendamento
+      properties:
+        id_agendamento:
+          type: string
+        status:
+          type: string
+          enum:
+            - AGENDADO
+            - PROCESSADO
+            - CANCELADO
+        valor:
+          type: number
+          format: double
+        data_agendamento:
+          type: string
+          format: date
+        criado_em:
+          type: string
+          format: date-time
+
+    ErroResponse:
+      type: object
+      required:
+        - codigo
+        - mensagem
+      properties:
+        codigo:
+          type: string
+        mensagem:
+          type: string
